@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "mariadb": {
+      "command": "npx",
+      "args": ["-y", "mariadb-mcp-server"],
+      "env": {
+        "MARIADB_HOST": "localhost",
+        "MARIADB_PORT": "3306",
+        "MARIADB_USER": "mcp",
+        "MARIADB_PASSWORD": "pass",
+        "MARIADB_DATABASE": "unitedAir"
+      }
+    }
+  }
+}
