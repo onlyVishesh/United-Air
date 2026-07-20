@@ -50,6 +50,39 @@ public class JwtService {
         }
     }
 
+    public ClaimsView parseAndValidate(String token) {
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length != 3) {
+                return null;
+            }
+
+            String signingInput = parts[0] + "." + parts[1];
+            String expectedSig = base64Url(hmacSha256(signingInput));
+            if (!expectedSig.equals(parts[2])) {
+                return null;
+            }
+
+            byte[] payloadBytes = Base64.getUrlDecoder().decode(parts[1]);
+            Map<String, Object> payload = objectMapper.readValue(payloadBytes, new TypeReference<>() {});
+
+            long exp = ((Number) payload.get("exp")).longValue();
+            if (Instant.now().getEpochSecond() > exp) {
+                return null;
+            }
+
+            String username = payload.get("sub") == null ? null : payload.get("sub").toString();
+            String userId = payload.get("userId") == null ? null : payload.get("userId").toString();
+            String role = payload.get("role") == null ? null : payload.get("role").toString();
+            if (username == null || userId == null || role == null) {
+                return null;
+            }
+            return new ClaimsView(username, userId, role);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private byte[] hmacSha256(String input) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
