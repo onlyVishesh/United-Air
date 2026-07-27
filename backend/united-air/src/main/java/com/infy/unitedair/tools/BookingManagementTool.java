@@ -343,4 +343,263 @@ public class BookingManagementTool {
         return output;
     }
 
+    @Tool(name = "cancelBooking", description = "Requests a refund for a booking PNR. Does not delete the booking; sets status to REFUND_REQUESTED")
+    public String cancelBooking(String pnr) {
+        toolCallTracker.record("Booking Management Tool");
+
+        if (pnr == null || pnr.isBlank()) {
+            return "Please provide the PNR to cancel (e.g., PNR001).";
+        }
+        String normalized = pnr.trim().toUpperCase(Locale.ROOT);
+
+        String role = auditContext.actorRole();
+        String ctxUserId = userContext.userId();
+        if ("PASSENGER".equalsIgnoreCase(role) && ctxUserId != null && !ctxUserId.isBlank()) {
+            Optional<Booking> own = bookingRepository.findByPnrAndUserUserId(normalized, ctxUserId);
+            if (own.isEmpty()) {
+                return "Access denied: passenger can only cancel their own booking.";
+            }
+        }
+
+        Optional<Booking> opt = bookingRepository.findById(normalized);
+        if (opt.isEmpty()) {
+            return "No booking found for PNR " + normalized + ".";
+        }
+        Booking booking = opt.get();
+        String current = booking.getStatus();
+        if (current != null && (current.equalsIgnoreCase("REFUND_INITIATED")
+                || current.equalsIgnoreCase("REFUND_REQUESTED"))) {
+            return "Refund already requested for PNR " + normalized + ".";
+        }
+        if (current != null && (current.equalsIgnoreCase("REFUND_PROCESSED")
+                || current.equalsIgnoreCase("REFUNDED"))) {
+            return "Booking " + normalized + " has already been refunded.";
+        }
+
+        booking.setStatus("REFUND_REQUESTED");
+        booking.setUpdatedAt(java.time.LocalDateTime.now());
+        bookingRepository.save(booking);
+
+        String userIdForAudit = (booking.getUser() != null) ? booking.getUser().getUserId() : ctxUserId;
+        String output = "Refund requested for PNR " + normalized;
+        auditService.record(auditContext.sessionId(), "Booking Management Tool",
+                "{\"action\":\"CANCEL_BOOKING\",\"pnr\":\"" + normalized + "\"}", output,
+                auditContext.actorRole(), userIdForAudit);
+
+        return output;
+    }
+
+    @Tool(name = "rescheduleFlight", description = "Reschedules an existing booking PNR to a new flight/date and seat. Inputs: pnr, newFlightNo, newFlightDate(yyyy-MM-dd), preferredSeatNo(optional).")
+    public String rescheduleFlight(String pnr, String newFlightNo, String newFlightDate, String preferredSeatNo) {
+        toolCallTracker.record("Booking Management Tool");
+
+        if (pnr == null || pnr.isBlank() || newFlightNo == null || newFlightNo.isBlank() || newFlightDate == null
+                || newFlightDate.isBlank()) {
+            return "Please provide pnr, newFlightNo and newFlightDate (yyyy-MM-dd).";
+        }
+
+        String normalizedPnr = pnr.trim().toUpperCase(Locale.ROOT);
+        String normalizedFlight = newFlightNo.trim().toUpperCase(Locale.ROOT);
+        LocalDate parsedDate;
+        try {
+            parsedDate = LocalDate.parse(newFlightDate.trim());
+        } catch (DateTimeParseException ex) {
+            return "Invalid newFlightDate format. Please use yyyy-MM-dd.";
+        }
+
+        String ownershipError = passengerOwnershipError(normalizedPnr);
+        if (ownershipError != null) {
+            return ownershipError;
+        }
+
+        Booking booking = bookingRepository.findById(normalizedPnr).orElse(null);
+        if (booking == null) {
+            return "No booking found for PNR " + normalizedPnr + ".";
+        }
+
+        var flightOpt = flightRepository.findById(normalizedFlight);
+        if (flightOpt.isEmpty() || !parsedDate.equals(flightOpt.get().getFlightDate())) {
+            return "No flight found for " + normalizedFlight + " on " + parsedDate + ".";
+        }
+
+        boolean sameFlightDate = normalizedFlight.equalsIgnoreCase(booking.getFlightNo())
+                && parsedDate.equals(booking.getFlightDate());
+        if (sameFlightDate && (preferredSeatNo == null || preferredSeatNo.isBlank())) {
+            return "Booking " + normalizedPnr + " is already on " + normalizedFlight + " for " + parsedDate
+                    + ". Please provide a preferred seat if you want a seat change.";
+        }
+
+        String preferred = preferredSeatNo == null ? "" : preferredSeatNo.trim().toUpperCase(Locale.ROOT);
+        if (sameFlightDate && !preferred.isBlank() && preferred.equalsIgnoreCase(booking.getSeatNo())) {
+            return "PNR " + normalizedPnr + " already has seat " + preferred + " on that flight.";
+        }
+
+        SeatClass classHint = inferRequestedSeatClass(preferred.isBlank() ? booking.getSeatNo() : preferred);
+        Optional<Seat> candidateSeat = findCandidateSeat(normalizedFlight, preferred, classHint);
+        if (candidateSeat.isEmpty()) {
+            return "No available " + classHint + " seats found for flight " + normalizedFlight + " on " + parsedDate
+                    + ".";
+        }
+
+        Seat targetSeat = candidateSeat.get();
+        String assignedSeat = targetSeat.getId().getSeatNo();
+
+        String oldFlightNo = booking.getFlightNo();
+        LocalDate oldFlightDate = booking.getFlightDate();
+        String oldSeatNo = booking.getSeatNo();
+
+        targetSeat.setOccupancyStatus(SeatOccupancyStatus.BOOKED);
+        seatRepository.save(targetSeat);
+
+        if (!(oldFlightNo.equalsIgnoreCase(normalizedFlight) && oldSeatNo.equalsIgnoreCase(assignedSeat))) {
+            SeatId oldSeatId = new SeatId(oldFlightNo, oldSeatNo);
+            Optional<Seat> oldSeatOpt = seatRepository.findById(oldSeatId);
+            if (oldSeatOpt.isPresent()) {
+                Seat oldSeat = oldSeatOpt.get();
+                oldSeat.setOccupancyStatus(SeatOccupancyStatus.EMPTY);
+                seatRepository.save(oldSeat);
+            }
+        }
+
+        booking.setFlightNo(normalizedFlight);
+        booking.setFlightDate(parsedDate);
+        booking.setSeatNo(assignedSeat);
+        booking.setFare(targetSeat.getFare());
+        booking.setStatus("CONFIRMED");
+        booking.setUpdatedAt(LocalDateTime.now());
+        bookingRepository.save(booking);
+
+        boolean fallbackAssigned = !preferred.isBlank() && !preferred.equalsIgnoreCase(assignedSeat);
+        String output = fallbackAssigned
+                ? "Rescheduled PNR " + normalizedPnr + " to " + normalizedFlight + " on " + parsedDate
+                        + " with seat " + assignedSeat + " (preferred " + preferred + " was unavailable)."
+                : "Rescheduled PNR " + normalizedPnr + " to " + normalizedFlight + " on " + parsedDate
+                        + " with seat " + assignedSeat + ".";
+
+        auditService.record(auditContext.sessionId(), "Booking Management Tool",
+                "{\"action\":\"RESCHEDULE_FLIGHT\",\"pnr\":\"" + normalizedPnr + "\",\"oldFlightNo\":\""
+                        + oldFlightNo + "\",\"oldFlightDate\":\"" + oldFlightDate + "\",\"newFlightNo\":\""
+                        + normalizedFlight + "\",\"newFlightDate\":\"" + parsedDate + "\"}",
+                output,
+                auditContext.actorRole(),
+                normalizedPnr);
+
+        return output;
+    }
+
+    @Tool(name = "updateSeat", description = "Updates seat for an existing booking PNR. Inputs: pnr, newSeatNo.")
+    public String updateSeat(String pnr, String newSeatNo) {
+        toolCallTracker.record("Booking Management Tool");
+
+        if (pnr == null || pnr.isBlank() || newSeatNo == null || newSeatNo.isBlank()) {
+            return "Please provide pnr and newSeatNo.";
+        }
+
+        String normalizedPnr = pnr.trim().toUpperCase(Locale.ROOT);
+        String normalizedSeat = newSeatNo.trim().toUpperCase(Locale.ROOT);
+
+        String ownershipError = passengerOwnershipError(normalizedPnr);
+        if (ownershipError != null) {
+            return ownershipError;
+        }
+
+        Booking booking = bookingRepository.findById(normalizedPnr).orElse(null);
+        if (booking == null) {
+            return "No booking found for PNR " + normalizedPnr + ".";
+        }
+
+        if (normalizedSeat.equalsIgnoreCase(booking.getSeatNo())) {
+            return "PNR " + normalizedPnr + " already has seat " + normalizedSeat + ".";
+        }
+
+        // Get current seat class to determine upgrade/change strategy
+        SeatId currentSeatId = new SeatId(booking.getFlightNo(), booking.getSeatNo());
+        Optional<Seat> currentSeatOpt = seatRepository.findById(currentSeatId);
+        SeatClass currentSeatClass = currentSeatOpt.isPresent() ? currentSeatOpt.get().getSeatClass() : SeatClass.ECO;
+
+        // Determine target seat class: if requesting premium/business, upgrade;
+        // otherwise infer from seat number
+        SeatClass targetClass = SeatClass.ECO;
+        boolean isKeywordRequest = false;
+
+        if (normalizedSeat.toLowerCase().contains("premium") || normalizedSeat.toLowerCase().contains("prem")) {
+            // User wants premium: upgrade to PREM_ECO if not already business
+            targetClass = currentSeatClass == SeatClass.BUSINESS ? SeatClass.BUSINESS : SeatClass.PREM_ECO;
+            isKeywordRequest = true;
+        } else if (normalizedSeat.toLowerCase().contains("business")) {
+            targetClass = SeatClass.BUSINESS;
+            isKeywordRequest = true;
+        } else if (normalizedSeat.toLowerCase().contains("eco")) {
+            targetClass = SeatClass.ECO;
+            isKeywordRequest = true;
+        } else {
+            // Infer from specific seat number, but don't downgrade
+            SeatClass inferredClass = inferRequestedSeatClass(normalizedSeat);
+            targetClass = getSeatClassHierarchy(inferredClass, currentSeatClass);
+        }
+
+        // If keyword request (premium/business/eco), only search by class, not by seat
+        // name
+        Optional<Seat> candidateSeat;
+        if (isKeywordRequest) {
+            candidateSeat = seatRepository.findFirstByIdFlightNoAndSeatClassAndOccupancyStatusOrderByIdSeatNoAsc(
+                    booking.getFlightNo(),
+                    targetClass,
+                    SeatOccupancyStatus.EMPTY);
+        } else {
+            // For specific seat numbers, try exact match first, then fallback to class
+            candidateSeat = findCandidateSeat(booking.getFlightNo(), normalizedSeat, targetClass);
+        }
+        if (candidateSeat.isEmpty()) {
+            return "No available " + targetClass + " seats found on flight " + booking.getFlightNo() + ".";
+        }
+
+        Seat targetSeat = candidateSeat.get();
+        String assignedSeat = targetSeat.getId().getSeatNo();
+
+        SeatId oldSeatId = new SeatId(booking.getFlightNo(), booking.getSeatNo());
+        Optional<Seat> oldSeatOpt = seatRepository.findById(oldSeatId);
+        if (oldSeatOpt.isPresent()) {
+            Seat oldSeat = oldSeatOpt.get();
+            oldSeat.setOccupancyStatus(SeatOccupancyStatus.EMPTY);
+            seatRepository.save(oldSeat);
+        }
+
+        targetSeat.setOccupancyStatus(SeatOccupancyStatus.BOOKED);
+        seatRepository.save(targetSeat);
+
+        String oldSeatNo = booking.getSeatNo();
+        booking.setSeatNo(assignedSeat);
+        booking.setFare(targetSeat.getFare());
+        booking.setUpdatedAt(LocalDateTime.now());
+        bookingRepository.save(booking);
+
+        boolean fallbackAssigned = !normalizedSeat.equalsIgnoreCase(assignedSeat) && !isKeywordRequest;
+        String output = fallbackAssigned
+                ? "Seat updated for PNR " + normalizedPnr + ": " + oldSeatNo + " -> " + assignedSeat
+                        + " (requested " + normalizedSeat + " was unavailable)."
+                : "Seat updated for PNR " + normalizedPnr + ": " + oldSeatNo + " -> " + assignedSeat + ".";
+
+        auditService.record(auditContext.sessionId(), "Booking Management Tool",
+                "{\"action\":\"UPDATE_SEAT\",\"pnr\":\"" + normalizedPnr + "\",\"newSeatNo\":\""
+                        + normalizedSeat + "\"}",
+                output,
+                auditContext.actorRole(),
+                normalizedPnr);
+
+        return output;
+    }
+
+    private SeatClass getSeatClassHierarchy(SeatClass inferredClass, SeatClass currentClass) {
+        // Prevent downgrade: if user has BUSINESS/PREM_ECO and requests something
+        // lower, keep current
+        if (currentClass == SeatClass.BUSINESS) {
+            return SeatClass.BUSINESS;
+        }
+        if (currentClass == SeatClass.PREM_ECO && inferredClass == SeatClass.ECO) {
+            return SeatClass.PREM_ECO;
+        }
+        return inferredClass;
+    }
+
 }
