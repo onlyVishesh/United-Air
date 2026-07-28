@@ -602,4 +602,182 @@ public class BookingManagementTool {
         return inferredClass;
     }
 
+    @Tool(name = "addSpecialService", description = "Adds a special service request to a booking. Inputs: pnr, serviceCode (WCHR/WCHC/WCHW/UM/MEDA/PETC/VGML/KSML/DBML/BLML/CHML), notes(optional).")
+    public String addSpecialService(String pnr, String serviceCode, String notes) {
+        toolCallTracker.record("Booking Management Tool");
+
+        if (pnr == null || pnr.isBlank() || serviceCode == null || serviceCode.isBlank()) {
+            return "Please provide pnr and serviceCode.";
+        }
+
+        String normalizedPnr = pnr.trim().toUpperCase(Locale.ROOT);
+        String ownershipError = passengerOwnershipError(normalizedPnr);
+        if (ownershipError != null) {
+            return ownershipError;
+        }
+
+        Booking booking = bookingRepository.findById(normalizedPnr).orElse(null);
+        if (booking == null) {
+            return "No booking found for PNR " + normalizedPnr + ".";
+        }
+
+        String normalizedCode = normalizeServiceCode(serviceCode);
+        if (normalizedCode == null) {
+            return "Unsupported service code. Allowed: WCHR, WCHC, WCHW, UM, MEDA, PETC, VGML, KSML, DBML, BLML, CHML.";
+        }
+
+        String trimmedNotes = notes == null ? "" : notes.trim();
+        String entry = trimmedNotes.isBlank() ? normalizedCode : normalizedCode + " (" + trimmedNotes + ")";
+        List<String> requests = specialServiceRequests.computeIfAbsent(normalizedPnr, key -> new ArrayList<>());
+        synchronized (requests) {
+            if (!requests.contains(entry)) {
+                requests.add(entry);
+            }
+        }
+
+        String output = "Special service " + normalizedCode + " recorded for PNR " + normalizedPnr
+                + ". " + serviceLeadTimeHint(normalizedCode)
+                + " Current services: " + String.join(", ", requests);
+
+        String safeNotes = trimmedNotes.replace("\"", "'");
+        auditService.record(auditContext.sessionId(), "Booking Management Tool",
+                "{\"action\":\"ADD_SPECIAL_SERVICE\",\"pnr\":\"" + normalizedPnr + "\",\"serviceCode\":\""
+                        + normalizedCode + "\",\"notes\":\"" + safeNotes + "\"}",
+                output,
+                auditContext.actorRole(),
+                normalizedPnr);
+
+        return output;
+    }
+
+    @Tool(name = "overrideRefund", description = "Staff/Admin only. Overrides refund processing for a booking. Inputs: pnr, approvedAmount, reason(optional).")
+    public String overrideRefund(String pnr, String approvedAmount, String reason) {
+        toolCallTracker.record("Booking Management Tool");
+
+        if (!isStaffOrAdmin()) {
+            return "Access denied: only AIRLINE_STAFF or ADMIN can perform refund overrides.";
+        }
+        if (pnr == null || pnr.isBlank()) {
+            return "Please provide pnr for refund override.";
+        }
+
+        BigDecimal amount = parseAmount(approvedAmount);
+        if (amount == null) {
+            return "Please provide a valid non-negative approvedAmount.";
+        }
+
+        String normalizedPnr = pnr.trim().toUpperCase(Locale.ROOT);
+        Booking booking = bookingRepository.findById(normalizedPnr).orElse(null);
+        if (booking == null) {
+            return "No booking found for PNR " + normalizedPnr + ".";
+        }
+
+        booking.setStatus("REFUND_INITIATED");
+        booking.setUpdatedAt(LocalDateTime.now());
+        bookingRepository.save(booking);
+
+        refundOverrideAmounts.put(normalizedPnr, amount);
+        String reasonText = (reason == null || reason.isBlank()) ? "Manual override by staff." : reason.trim();
+
+        String output = "Refund override recorded for PNR " + normalizedPnr
+                + " | approved amount: " + amount
+                + " | reason: " + reasonText;
+
+        String safeReason = reasonText.replace("\"", "'");
+        auditService.record(auditContext.sessionId(), "Booking Management Tool",
+                "{\"action\":\"OVERRIDE_REFUND\",\"pnr\":\"" + normalizedPnr + "\",\"approvedAmount\":\""
+                        + amount + "\",\"reason\":\"" + safeReason + "\"}",
+                output,
+                auditContext.actorRole(),
+                normalizedPnr);
+
+        return output;
+    }
+
+    @Tool(name = "manageOverbooking", description = "Staff/Admin only. Evaluates overbooking for a flight and suggests offload candidates. Inputs: flightNo, flightDate(yyyy-MM-dd), requiredSeats(optional, default 1).")
+    public String manageOverbooking(String flightNo, String flightDate, Integer requiredSeats) {
+        toolCallTracker.record("Booking Management Tool");
+
+        if (!isStaffOrAdmin()) {
+            return "Access denied: only AIRLINE_STAFF or ADMIN can manage overbooking.";
+        }
+        if (flightNo == null || flightNo.isBlank() || flightDate == null || flightDate.isBlank()) {
+            return "Please provide flightNo and flightDate (yyyy-MM-dd).";
+        }
+
+        String normalizedFlight = flightNo.trim().toUpperCase(Locale.ROOT);
+        LocalDate parsedDate;
+        try {
+            parsedDate = LocalDate.parse(flightDate.trim());
+        } catch (DateTimeParseException ex) {
+            return "Invalid flightDate format. Please use yyyy-MM-dd.";
+        }
+
+        var fopt = flightRepository.findById(normalizedFlight);
+        if (fopt.isEmpty() || !parsedDate.equals(fopt.get().getFlightDate())) {
+            return "No flight found for " + normalizedFlight + " on " + parsedDate + ".";
+        }
+
+        int seatsNeeded = (requiredSeats == null || requiredSeats < 1) ? 1 : requiredSeats;
+        List<Seat> seats = seatRepository.findByIdFlightNo(normalizedFlight);
+        int available = 0;
+        int booked = 0;
+        for (Seat seat : seats) {
+            if (seat.getOccupancyStatus() == SeatOccupancyStatus.EMPTY) {
+                available++;
+            } else {
+                booked++;
+            }
+        }
+
+        int shortage = seatsNeeded - available;
+        if (shortage <= 0) {
+            String output = "No overbooking action required for " + normalizedFlight + " on " + parsedDate
+                    + ". Available seats: " + available + ", requested seats: " + seatsNeeded + ".";
+            auditService.record(auditContext.sessionId(), "Booking Management Tool",
+                    "{\"action\":\"MANAGE_OVERBOOKING\",\"flightNo\":\"" + normalizedFlight
+                            + "\",\"flightDate\":\"" + parsedDate + "\",\"requiredSeats\":" + seatsNeeded + "}",
+                    output,
+                    auditContext.actorRole(),
+                    null);
+            return output;
+        }
+
+        List<String> candidatePnrs = new ArrayList<>();
+        List<Booking> bookings = bookingRepository.findAllByOrderByBookedAtDesc();
+        for (Booking booking : bookings) {
+            if (!normalizedFlight.equalsIgnoreCase(booking.getFlightNo())) {
+                continue;
+            }
+            if (!parsedDate.equals(booking.getFlightDate())) {
+                continue;
+            }
+            String status = booking.getStatus() == null ? "" : booking.getStatus().toUpperCase(Locale.ROOT);
+            if (!("CONFIRMED".equals(status) || "CHECKED_IN".equals(status))) {
+                continue;
+            }
+            candidatePnrs.add(booking.getPnr());
+            if (candidatePnrs.size() >= shortage) {
+                break;
+            }
+        }
+
+        String candidates = candidatePnrs.isEmpty() ? "none identified" : String.join(", ", candidatePnrs);
+        String output = "Overbooking alert for " + normalizedFlight + " on " + parsedDate
+                + ": required seats=" + seatsNeeded
+                + ", available=" + available
+                + ", booked=" + booked
+                + ", shortage=" + shortage
+                + ". Suggested offload/compensation review PNRs: " + candidates + ".";
+
+        auditService.record(auditContext.sessionId(), "Booking Management Tool",
+                "{\"action\":\"MANAGE_OVERBOOKING\",\"flightNo\":\"" + normalizedFlight
+                        + "\",\"flightDate\":\"" + parsedDate + "\",\"requiredSeats\":" + seatsNeeded + "}",
+                output,
+                auditContext.actorRole(),
+                null);
+
+        return output;
+    }
+
 }
