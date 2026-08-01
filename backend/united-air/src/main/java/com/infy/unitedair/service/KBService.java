@@ -100,6 +100,74 @@ public class KBService {
      * @param file
      * @return string indicating success or failure of the ingestion process
      */
+    public IngestionResult ingestDOCX(MultipartFile file, String docType, String audience, String version) {
+        try {
+            long start = System.currentTimeMillis();
+
+            TikaDocumentReader docxReader = new TikaDocumentReader(file.getResource());
+            List<Document> documents = docxReader.get();
+
+            // First, try to preserve page boundaries when possible by not using the
+            // 'true' constructor variant which was producing very large merges.
+            TextSplitter textSplitter = new TokenTextSplitter();
+            List<Document> chunks = textSplitter.apply(documents);
+
+            // Assign approximate page numbers to chunks so each chunk can be tied to a page.
+            // If the Tika reader provided page-level documents this will be close; otherwise
+            // we approximate by character count.
+            int charsPerPage = 160;
+            int cumulative = 0;
+            for (Document ch : chunks) {
+                String txt = ch.getText() == null ? "" : ch.getText();
+                int len = txt.length();
+                int pageNum = (cumulative / charsPerPage) + 1;
+                ch.getMetadata().put("page", pageNum);
+                cumulative += len;
+            }
+
+            String fileName = file.getOriginalFilename();
+            chunks.forEach(chunk -> {
+                chunk.getMetadata().put("source", fileName);
+                chunk.getMetadata().put("type", "docx");
+                applyDocMetadata(chunk, docType, audience, version);
+            });
+
+            KeywordMetadataEnricher keywordEnricher = KeywordMetadataEnricher.builder(chatModel).keywordCount(5)
+                    .build();
+
+            SummaryMetadataEnricher summaryEnricher = new SummaryMetadataEnricher(
+                    chatModel,
+                    List.of(SummaryMetadataEnricher.SummaryType.CURRENT));
+
+            List<Document> enrichedChunks = new ArrayList<>();
+            for (Document chunk : chunks) {
+                List<Document> single = new ArrayList<>(List.of(chunk));
+                // LLM call 1 — KeywordMetadataEnricher adds "excerpt_keywords" to metadata.
+                single = keywordEnricher.apply(single);
+                // Rate-limit throttle: 4-second sleep keeps total LLM calls under ~15/min.
+                Thread.sleep(4000);
+                // LLM call 2 — SummaryMetadataEnricher adds "section_summary" to metadata.
+                single = summaryEnricher.apply(single);
+                // Another 4-second pause before moving to the next chunk.
+                Thread.sleep(4000);
+                enrichedChunks.add(single.get(0));
+            }
+
+            vectorStore.add(enrichedChunks);
+
+            long timeMs = System.currentTimeMillis() - start;
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("source", fileName);
+            metadata.put("type", "docx");
+
+            String documentId = registerDocument(fileName, "docx", docType, audience, version, enrichedChunks);
+
+            return new IngestionResult(documentId, enrichedChunks.size(), timeMs, metadata);
+        } catch (Exception e) {
+            throw new RuntimeException("Error ingesting DOCX (both enrichments): " + e.getMessage(), e);
+        }
+    }
+
     private void applyDocMetadata(Document chunk, String docType, String audience, String version) {
         if (docType != null && !docType.isBlank()) {
             chunk.getMetadata().put("doc_type", docType);
