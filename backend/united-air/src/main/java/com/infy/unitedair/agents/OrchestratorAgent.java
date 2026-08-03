@@ -79,18 +79,18 @@ public class OrchestratorAgent {
 
         switch (plan.getExecutionMode()) {
             case TOOLS_THEN_KNOWLEDGE -> {
-                toolsResult = plan.isUseToolsAgent() ? toolsAgent.execute(sessionId, toolQuery, priorContext) : null;
+                toolsResult = plan.isUseToolsAgent() ? runToolsFirstThenDbFallback(sessionId, toolQuery, priorContext) : null;
                 String bridge = toolsResult == null ? null : piiRedactionService.redact(toolsResult.getText());
                 knowledgeResult = plan.isUseKnowledgeAgent() ? knowledgeAgent.execute(knowledgeQuery, bridge) : null;
             }
             case KNOWLEDGE_THEN_TOOLS -> {
                 knowledgeResult = plan.isUseKnowledgeAgent() ? knowledgeAgent.execute(knowledgeQuery, priorContext) : null;
                 String bridge = knowledgeResult == null ? null : knowledgeResult.getText();
-                toolsResult = plan.isUseToolsAgent() ? toolsAgent.execute(sessionId, toolQuery, bridge) : null;
+                toolsResult = plan.isUseToolsAgent() ? runToolsFirstThenDbFallback(sessionId, toolQuery, bridge) : null;
             }
             case PARALLEL -> {
                 CompletableFuture<AgentResult> toolsFuture = plan.isUseToolsAgent()
-                        ? CompletableFuture.supplyAsync(() -> toolsAgent.execute(sessionId, toolQuery, priorContext))
+                        ? CompletableFuture.supplyAsync(() -> runToolsFirstThenDbFallback(sessionId, toolQuery, priorContext))
                         : CompletableFuture.completedFuture(null);
                 CompletableFuture<AgentResult> knowledgeFuture = plan.isUseKnowledgeAgent()
                         ? CompletableFuture.supplyAsync(() -> knowledgeAgent.execute(knowledgeQuery, priorContext))
@@ -101,7 +101,7 @@ public class OrchestratorAgent {
             }
             case SINGLE -> {
                 if (plan.isUseToolsAgent()) {
-                    toolsResult = toolsAgent.execute(sessionId, toolQuery, priorContext);
+                    toolsResult = runToolsFirstThenDbFallback(sessionId, toolQuery, priorContext);
                 }
                 if (plan.isUseKnowledgeAgent()) {
                     knowledgeResult = knowledgeAgent.execute(knowledgeQuery, priorContext);
