@@ -46,7 +46,7 @@ public class ChatServiceImpl implements ChatService {
 
     private static final String ESCALATION_MESSAGE = "No matching policy found. Please contact your UnitedAir Customer Support Manager.";
 
-    private static final double LOW_CONFIDENCE_GATE = 0.30;
+    private static final double LOW_CONFIDENCE_GATE = 0.25;
     private static final int CONTEXT_RECENT_MESSAGES = 8;
     private static final int CONTEXT_MAX_CHARS = 2200;
     private static final int CONTEXT_PER_MESSAGE_MAX_CHARS = 280;
