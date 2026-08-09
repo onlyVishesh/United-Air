@@ -1,0 +1,784 @@
+{
+  "info": {
+    "_postman_id": "2fdd9ba0-5c21-4b42-b85f-8fd5c7996c64",
+    "name": "UnitedAir - Full API + User Story Regression",
+    "description": "Covers all backend APIs and role-based user-story checks (US-01 to US-10). Run Auth requests first to generate tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get('baseUrl')) {",
+          "  pm.collectionVariables.set('baseUrl', 'http://localhost:8080');",
+          "}",
+          "const activeRole = (pm.collectionVariables.get('activeRole') || 'PASSENGER').toUpperCase();",
+          "const roleToTokenVar = {",
+          "  'PASSENGER': 'passengerToken',",
+          "  'STAFF': 'staffToken',",
+          "  'AIRLINE_STAFF': 'staffToken',",
+          "  'ADMIN': 'adminToken'",
+          "};",
+          "const tokenVar = roleToTokenVar[activeRole] || 'passengerToken';",
+          "const roleToken = pm.collectionVariables.get(tokenVar);",
+          "if (roleToken) {",
+          "  pm.collectionVariables.set('authToken', roleToken);",
+          "}",
+          "if (!pm.collectionVariables.get('sessionId')) {",
+          "  pm.collectionVariables.set('sessionId', '550e8400-e29b-41d4-a716-446655440000');",
+          "}",
+          "if (!pm.collectionVariables.get('docType')) {",
+          "  pm.collectionVariables.set('docType', 'booking_policy');",
+          "}",
+          "if (!pm.collectionVariables.get('audience')) {",
+          "  pm.collectionVariables.set('audience', 'passenger');",
+          "}",
+          "if (!pm.collectionVariables.get('version')) {",
+          "  pm.collectionVariables.set('version', 'v1.0');",
+          "}",
+          "if (!pm.collectionVariables.get('documentId')) {",
+          "  pm.collectionVariables.set('documentId', 'KB-AIR-001-v1');",
+          "}",
+          "if (!pm.collectionVariables.get('pnr')) {",
+          "  pm.collectionVariables.set('pnr', 'B6X9K2');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "activeRole", "value": "PASSENGER" },
+    { "key": "authToken", "value": "" },
+    { "key": "passengerToken", "value": "" },
+    { "key": "staffToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "sessionId", "value": "550e8400-e29b-41d4-a716-446655440000" },
+    { "key": "pnr", "value": "B6X9K2" },
+    { "key": "documentId", "value": "KB-AIR-001-v1" },
+    { "key": "docType", "value": "booking_policy" },
+    { "key": "audience", "value": "passenger" },
+    { "key": "version", "value": "v1.0" }
+  ],
+  "item": [
+    {
+      "name": "00 - Auth & Setup",
+      "item": [
+        {
+          "name": "Register Passenger",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"USR-PAX-001\",\n  \"username\": \"passenger1\",\n  \"password\": \"Pass@123\",\n  \"role\": \"PASSENGER\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Register passenger returns 200 or 409', function () {",
+                  "  pm.expect([200, 409]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) pm.collectionVariables.set('passengerToken', data.token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register Staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"USR-STF-001\",\n  \"username\": \"staff1\",\n  \"password\": \"Staff@123\",\n  \"role\": \"AIRLINE_STAFF\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Register staff returns 200 or 409', function () {",
+                  "  pm.expect([200, 409]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) pm.collectionVariables.set('staffToken', data.token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"USR-ADM-001\",\n  \"username\": \"admin1\",\n  \"password\": \"Admin@123\",\n  \"role\": \"ADMIN\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Register admin returns 200 or 409', function () {",
+                  "  pm.expect([200, 409]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) pm.collectionVariables.set('adminToken', data.token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Passenger (captures token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"passenger1\",\n  \"password\": \"Pass@123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Passenger login success', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.expect(json.token).to.be.a('string');",
+                  "pm.collectionVariables.set('passengerToken', json.token);",
+                  "pm.collectionVariables.set('authToken', json.token);",
+                  "pm.collectionVariables.set('activeRole', 'PASSENGER');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Staff (captures token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"staff1\",\n  \"password\": \"Staff@123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff login success', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.expect(json.token).to.be.a('string');",
+                  "pm.collectionVariables.set('staffToken', json.token);",
+                  "pm.collectionVariables.set('authToken', json.token);",
+                  "pm.collectionVariables.set('activeRole', 'STAFF');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Admin (captures token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin1\",\n  \"password\": \"Admin@123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login success', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.expect(json.token).to.be.a('string');",
+                  "pm.collectionVariables.set('adminToken', json.token);",
+                  "pm.collectionVariables.set('authToken', json.token);",
+                  "pm.collectionVariables.set('activeRole', 'ADMIN');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Platform APIs",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "const json = pm.response.json();",
+                  "pm.expect(json.status).to.eql('UP');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI Docs",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/v3/api-docs", "host": ["{{baseUrl}}"], "path": ["v3", "api-docs"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Core Secured APIs",
+      "item": [
+        {
+          "name": "Chat Sync",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"Show me flights from DEL to BOM on 15 August in Economy\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chat sync success', function () { pm.response.to.have.status(200); });",
+                  "const j = pm.response.json();",
+                  "if (j.sessionId) pm.collectionVariables.set('sessionId', j.sessionId);",
+                  "pm.expect(j).to.have.property('answer');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chat Async (SSE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "text/event-stream" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat/async", "host": ["{{baseUrl}}"], "path": ["api", "chat", "async"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"Give me baggage allowance for Economy M class international route\"\n}"
+            }
+          }
+        },
+        {
+          "name": "My Bookings",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/bookings/my", "host": ["{{baseUrl}}"], "path": ["api", "bookings", "my"] }
+          }
+        },
+        {
+          "name": "Audit History by Session (Staff only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'STAFF');",
+                  "const token = pm.collectionVariables.get('staffToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/audit/{{sessionId}}", "host": ["{{baseUrl}}"], "path": ["api", "audit", "{{sessionId}}"] }
+          }
+        },
+        {
+          "name": "Delete Audit Session (Staff only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'STAFF');",
+                  "const token = pm.collectionVariables.get('staffToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/audit/{{sessionId}}", "host": ["{{baseUrl}}"], "path": ["api", "audit", "{{sessionId}}"] }
+          }
+        },
+        {
+          "name": "List Escalations (Staff only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'STAFF');",
+                  "const token = pm.collectionVariables.get('staffToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/escalations?status=OPEN&issueType=PASSENGER_DISPUTE&pnr={{pnr}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "escalations"],
+              "query": [
+                { "key": "status", "value": "OPEN" },
+                { "key": "issueType", "value": "PASSENGER_DISPUTE" },
+                { "key": "pnr", "value": "{{pnr}}" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - KB Governance APIs (US-10 / FR-031/032)",
+      "item": [
+        {
+          "name": "Ingest KB Document (Admin only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'ADMIN');",
+                  "const token = pm.collectionVariables.get('adminToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/kb/ingest", "host": ["{{baseUrl}}"], "path": ["api", "kb", "ingest"] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "" },
+                { "key": "docType", "type": "text", "value": "{{docType}}" },
+                { "key": "audience", "type": "text", "value": "{{audience}}" },
+                { "key": "version", "type": "text", "value": "{{version}}" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ingest returns 201 or validation error', function () {",
+                  "  pm.expect([201, 400, 500]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.documentId) pm.collectionVariables.set('documentId', j.documentId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List KB Documents (Staff/Admin)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'STAFF');",
+                  "const token = pm.collectionVariables.get('staffToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/kb/documents", "host": ["{{baseUrl}}"], "path": ["api", "kb", "documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('List KB docs status', function () {",
+                  "  pm.expect([200, 403]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const arr = pm.response.json();",
+                  "  if (Array.isArray(arr) && arr.length > 0 && arr[0].documentId) {",
+                  "    pm.collectionVariables.set('documentId', arr[0].documentId);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete KB Document (Admin only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'ADMIN');",
+                  "const token = pm.collectionVariables.get('adminToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/kb/documents/{{documentId}}", "host": ["{{baseUrl}}"], "path": ["api", "kb", "documents", "{{documentId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - User Story Validation via Chat",
+      "description": "All these calls use /api/chat with role-based pre-request scripts and story-specific prompts.",
+      "item": [
+        {
+          "name": "US-01 Passenger - Flight Search + Booking + PNR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'PASSENGER');",
+                  "const token = pm.collectionVariables.get('passengerToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"Show me Economy flights from DEL to BOM on 15 August with fare options, baggage allowance and seat availability. Also fetch my booking details for PNR {{pnr}}.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-02 Passenger - Check-in + Docs + Flight Status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'PASSENGER');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"Has check-in opened for UA101 on 15 August, what travel documents are needed for Delhi to London, and what is the live status with gate/terminal?\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-03 Passenger - Baggage Policies",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"What is cabin and checked baggage allowance for Economy M class on DEL-LHR, excess fees, and restricted items?\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-04 Passenger - Cancel/Refund/Reschedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"I want to cancel booking {{pnr}} and also know rescheduling charges if I move from 15 to 20 August. Show refund eligibility, fees and timeline.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-05 Passenger - Seat/FFP/Meals/Assistance",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"Help with seat selection fees, SkyMiles earning rates by class, special meal codes and deadlines, and request WCHR assistance.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-06 Staff - Fare/Seat/Refund Override/Overbooking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'STAFF');",
+                  "const token = pm.collectionVariables.get('staffToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"As staff, show fare and yield rules for class K, seat inventory override process, refund override criteria for medical emergency, and DGCA-compliant overbooking IDB compensation.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-07 Staff - Boarding/Special Services/DGCA/Codeshare/BSP",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"As staff, add WCHC for PNR {{pnr}}, cite DGCA rights section, share codeshare baggage handling rules, and BSP settlement/ADM dispute windows.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-08 Staff - FTL/MEL/Audit/Dispute/SMS",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"As staff, provide DGCA CAR-7 FTL/DTL limits, MEL category deferral periods, audit trail retrieval process for PNR {{pnr}}, dispute escalation authority, and SMS hazard reporting workflow.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "US-09 Passenger - Baggage Dispute Escalation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'PASSENGER');",
+                  "const token = pm.collectionVariables.get('passengerToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"My baggage was damaged on UA101. Please file a complaint for PNR {{pnr}}, share SLA and escalation levels up to DGCA.\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Dispute flow should be escalated or answered', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.expect(j).to.have.property('answer');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US-10 Staff/Admin - Dispute + Codeshare + KB Governance",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('activeRole', 'STAFF');",
+                  "const token = pm.collectionVariables.get('staffToken');",
+                  "if (token) pm.collectionVariables.set('authToken', token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/chat", "host": ["{{baseUrl}}"], "path": ["api", "chat"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"message\": \"As staff, provide dispute resolution authority matrix and codeshare compliance obligations for passenger handling, boarding and baggage.\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
