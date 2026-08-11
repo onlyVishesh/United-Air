@@ -41,3 +41,36 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError) => {
+    const status = error.response?.status;
+    if (status === 401) {
+      window.dispatchEvent(new CustomEvent('auth:401'));
+    } else if (status === 403) {
+      window.dispatchEvent(new CustomEvent('auth:403'));
+    }
+    return Promise.reject(error);
+  },
+);
+
+/**
+ * True when the error indicates the backend was unreachable (no HTTP response).
+ * Used to transparently fall back to the in-browser mock backend so the app is
+ * fully demoable without a running server.
+ */
+export function isNetworkError(error: unknown): boolean {
+  if (axios.isAxiosError(error)) {
+    return !error.response;
+  }
+  return true;
+}
+
+export function extractErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as { message?: string; error?: string } | undefined;
+    return data?.message || data?.error || error.message || fallback;
+  }
+  if (error instanceof Error) return error.message;
+  return fallback;
+}
