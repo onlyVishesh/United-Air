@@ -59,6 +59,32 @@ export const router = createBrowserRouter([
                 children: [{ path: "bookings", Component: BookingsPage }],
               },
 
+              // Staff + Admin
+              {
+                element: <RoleGuard allow={["AIRLINE_STAFF", "ADMIN"]} />,
+                children: [
+                  {
+                    path: "booking-management",
+                    Component: BookingManagementPage,
+                  },
+                  {
+                    path: "flight-management",
+                    Component: FlightManagementPage,
+                  },
+                  { path: "escalations", Component: EscalationsPage },
+                  { path: "audit", Component: AuditPage },
+                ],
+              },
+
+              // Admin only
+              {
+                element: <RoleGuard allow={["ADMIN"]} />,
+                children: [
+                  { path: "admin/kb", Component: KnowledgeBasePage },
+                  { path: "admin/users", Component: UsersPage },
+                  { path: "admin/status", Component: StatusPage },
+                ],
+              },
             ],
           },
         ],
