@@ -110,7 +110,7 @@ public class RoutingAgent {
     private RoutingPlan fallback(String intentId) {
         RoutingPlan plan = new RoutingPlan();
         plan.setReasoning("Fallback routing based on intent id.");
-        if ("flight_search".equals(intentId)) {
+        if ("flight_search".equals(intentId) || "checkin_status".equals(intentId)) {
             plan.setUseToolsAgent(true);
             plan.setUseKnowledgeAgent(false);
             plan.setExecutionMode(RoutingPlan.ExecutionMode.SINGLE);
