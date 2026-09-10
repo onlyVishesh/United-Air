@@ -65,7 +65,9 @@ public class ChatController {
                 String answer = response.getAnswer() == null ? "" : response.getAnswer();
                 String[] tokens = answer.split("\\s+");
                 for (String token : tokens) {
-                    if (token.isEmpty()) continue;
+                    if (token == null || token.isBlank()) {
+                        continue;
+                    }
                     emitter.send(SseEmitter.event().name("token").data(token));
                 }
 
