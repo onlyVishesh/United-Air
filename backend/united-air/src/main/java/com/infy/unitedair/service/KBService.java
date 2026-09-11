@@ -115,7 +115,7 @@ public class KBService {
             // Assign approximate page numbers to chunks so each chunk can be tied to a page.
             // If the Tika reader provided page-level documents this will be close; otherwise
             // we approximate by character count.
-            int charsPerPage = 160;
+            int charsPerPage = 140; // heuristic
             int cumulative = 0;
             for (Document ch : chunks) {
                 String txt = ch.getText() == null ? "" : ch.getText();

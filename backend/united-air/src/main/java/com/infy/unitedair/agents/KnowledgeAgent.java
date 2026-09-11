@@ -39,7 +39,7 @@ public class KnowledgeAgent {
 
     private static final double SIMILARITY_THRESHOLD = 0.5;
     private static final int TOP_K = 5;
-    private static final int EXCERPT_LENGTH = 160;
+    private static final int EXCERPT_LENGTH = 200;
 
     private final ChatClient chatClient;
     private final VectorStore vectorStore;
