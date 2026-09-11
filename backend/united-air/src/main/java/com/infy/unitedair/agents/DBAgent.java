@@ -62,7 +62,7 @@ public class DBAgent {
                     .content());
         } catch (Exception e) {
             // Keep response JSON-shaped so clients can handle both success and failure consistently.
-            return "Query failed: " + e.getMessage();
+            return "{\"error\": \"Query failed: " + e.getMessage() + "\"}";
         }
     }
 
