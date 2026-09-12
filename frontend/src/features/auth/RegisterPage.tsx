@@ -12,8 +12,8 @@ import type { Role } from '../../types';
 
 const ROLES: { value: Role; label: string; hint: string }[] = [
   { value: 'PASSENGER', label: 'Passenger', hint: 'Book & manage travel' },
-  { value: 'AIRLINE_STAFF', label: 'Airline Staff', hint: 'Operations & support' },
-  { value: 'ADMIN', label: 'Administrator', hint: 'Governance & KB' },
+  // { value: 'AIRLINE_STAFF', label: 'Airline Staff', hint: 'Operations & support' },
+  // { value: 'ADMIN', label: 'Administrator', hint: 'Governance & KB' },
 ];
 
 const inputCls =
