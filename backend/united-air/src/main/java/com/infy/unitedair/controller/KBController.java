@@ -29,7 +29,6 @@ public class KBController {
     private static final String PDF = "application/pdf";
     private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private static final String MARKDOWN = "text/markdown";
-    private static final String TEXT_PLAIN = "text/plain";
 
     private final KBService kbService;
     private final KBDocumentRegistry documentRegistry;
@@ -54,7 +53,6 @@ public class KBController {
         String fileType = file.getContentType();
         String originalName = file.getOriginalFilename();
         boolean isMarkdown = MARKDOWN.equals(fileType)
-                || TEXT_PLAIN.equals(fileType)
                 || (originalName != null && originalName.toLowerCase().endsWith(".md"));
         try {
             if (PDF.equals(fileType)) {
