@@ -28,6 +28,8 @@ public class KBController {
 
     private static final String PDF = "application/pdf";
     private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    private static final String MARKDOWN = "text/markdown";
+    private static final String TEXT_PLAIN = "text/plain";
 
     private final KBService kbService;
     private final KBDocumentRegistry documentRegistry;
@@ -50,6 +52,10 @@ public class KBController {
                     .body(Map.of("error", "Access denied. KB ingestion is restricted to Admin role users."));
         }
         String fileType = file.getContentType();
+        String originalName = file.getOriginalFilename();
+        boolean isMarkdown = MARKDOWN.equals(fileType)
+                || TEXT_PLAIN.equals(fileType)
+                || (originalName != null && originalName.toLowerCase().endsWith(".md"));
         try {
             if (PDF.equals(fileType)) {
                 IngestionResult result = kbService.ingestPDF(file, docType, audience, version);
@@ -57,9 +63,12 @@ public class KBController {
             } else if (DOCX.equals(fileType)) {
                 IngestionResult result = kbService.ingestDOCX(file, docType, audience, version);
                 return ResponseEntity.status(201).body(result);
+            } else if (isMarkdown) {
+                IngestionResult result = kbService.ingestMarkdown(file, docType, audience, version);
+                return ResponseEntity.status(201).body(result);
             }
             return ResponseEntity.badRequest()
-                    .body(Map.of("error", "Unsupported file type", "message", "Only PDF and DOCX are supported: " + fileType));
+                    .body(Map.of("error", "Unsupported file type", "message", "Only PDF, DOCX, and Markdown (.md) are supported: " + fileType));
         } catch (Exception e) {
             return ResponseEntity.status(500)
                     .body(Map.of("error", "Ingestion failed", "message", String.valueOf(e.getMessage())));

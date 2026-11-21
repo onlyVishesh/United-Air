@@ -19,6 +19,7 @@ import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 import com.infy.unitedair.dto.KBDocumentInfo;
@@ -165,6 +166,43 @@ public class KBService {
             return new IngestionResult(documentId, enrichedChunks.size(), timeMs, metadata);
         } catch (Exception e) {
             throw new RuntimeException("Error ingesting DOCX (both enrichments): " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Ingests a Markdown (.md) file, splits it into token chunks, and stores
+     * embeddings in the vector store.
+     */
+    @RateLimiter(name = "embeddingLimiter")
+    public IngestionResult ingestMarkdown(MultipartFile file, String docType, String audience, String version) {
+        try {
+            long start = System.currentTimeMillis();
+            String content = new String(file.getBytes(), StandardCharsets.UTF_8);
+            String fileName = file.getOriginalFilename();
+
+            Document doc = new Document(content);
+            TextSplitter textSplitter = new TokenTextSplitter();
+            List<Document> chunks = textSplitter.apply(List.of(doc));
+
+            int page = 1;
+            for (Document chunk : chunks) {
+                chunk.getMetadata().put("source", fileName);
+                chunk.getMetadata().put("type", "md");
+                chunk.getMetadata().put("page_number", page++);
+                applyDocMetadata(chunk, docType, audience, version);
+            }
+
+            vectorStore.add(chunks);
+
+            long timeMs = System.currentTimeMillis() - start;
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("source", fileName);
+            metadata.put("type", "md");
+
+            String documentId = registerDocument(fileName, "md", docType, audience, version, chunks);
+            return new IngestionResult(documentId, chunks.size(), timeMs, metadata);
+        } catch (Exception e) {
+            throw new RuntimeException("Error ingesting Markdown: " + e.getMessage(), e);
         }
     }
 
