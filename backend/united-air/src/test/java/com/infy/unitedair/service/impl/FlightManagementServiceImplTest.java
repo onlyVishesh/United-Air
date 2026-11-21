@@ -80,6 +80,7 @@ class FlightManagementServiceImplTest {
 
     @Test
     void deleteFlight_delegates() {
+        when(flightRepository.findById("UA401")).thenReturn(Optional.of(flight()));
         service.deleteFlight("UA401", LocalDate.of(2026, 8, 1));
         verify(flightRepository).deleteById("UA401");
     }

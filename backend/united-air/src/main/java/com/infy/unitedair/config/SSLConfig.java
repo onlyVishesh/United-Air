@@ -26,8 +26,11 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 @Configuration
 public class SSLConfig {
 
+@Value("${app.proxy.enabled:false}")
+private boolean proxyEnabled;
+
 /** Corporate proxy host (e.g. agblrproxy.ad.infosys.com). */
-@Value("${app.proxy.host:agblrproxy.ad.infosys.com}")
+@Value("${app.proxy.host:}")
 private String proxyHost;
 
 /** Proxy port used for HTTPS (CONNECT tunnelling) requests. */
@@ -73,29 +76,32 @@ public RestClientCustomizer insecureRestClientCustomizer() throws Exception {
     SSLContext sslContext = SSLContext.getInstance("TLS");
     sslContext.init(null, trustAllCerts, new SecureRandom());
 
-    // Route HTTPS via the corporate proxy (CONNECT tunnel); plain HTTP via its HTTP port.
-    Proxy httpsProxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxyHost, httpsProxyPort));
-    Proxy httpProxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxyHost, httpProxyPort));
+    HttpClient.Builder clientBuilder = HttpClient.newBuilder()
+            .sslContext(sslContext);
 
-    ProxySelector proxySelector = new ProxySelector() {
-        @Override
-        public List<Proxy> select(URI uri) {
-            if ("https".equalsIgnoreCase(uri.getScheme())) {
-                return List.of(httpsProxy);
+    if (proxyEnabled && proxyHost != null && !proxyHost.isBlank()) {
+        // Route HTTPS via the corporate proxy (CONNECT tunnel); plain HTTP via its HTTP port.
+        Proxy httpsProxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxyHost, httpsProxyPort));
+        Proxy httpProxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(proxyHost, httpProxyPort));
+
+        ProxySelector proxySelector = new ProxySelector() {
+            @Override
+            public List<Proxy> select(URI uri) {
+                if ("https".equalsIgnoreCase(uri.getScheme())) {
+                    return List.of(httpsProxy);
+                }
+                return List.of(httpProxy);
             }
-            return List.of(httpProxy);
-        }
 
-        @Override
-        public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
-            // Fall back to a direct connection if the proxy is unreachable.
-        }
-    };
+            @Override
+            public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
+                // Fall back to a direct connection if the proxy is unreachable.
+            }
+        };
+        clientBuilder.proxy(proxySelector);
+    }
 
-    HttpClient httpClient = HttpClient.newBuilder()
-            .sslContext(sslContext)
-            .proxy(proxySelector)
-            .build();
+    HttpClient httpClient = clientBuilder.build();
 
     return restClientBuilder -> restClientBuilder
             .requestFactory(new JdkClientHttpRequestFactory(httpClient));
