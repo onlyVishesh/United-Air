@@ -8,9 +8,8 @@
 
 <video src="assets/unitedair-showcase.mp4" controls width="100%"></video>
 
-> [Watch / Download the full walkthrough (`assets/unitedair-showcase.mp4`)](assets/unitedair-showcase.mp4)
-
 What the demo covers end-to-end:
+
 - **Passenger Copilot**: Role sign-in, live flight status (`UA101`) & `PNR001` booking tools, word-by-word SSE streaming answers with ranked Knowledge Base citations, automated support escalation creation, RAI prompt-injection defense, notification popovers, and contextual **Ask assistant** handoff from **My Bookings**.
 - **Staff Operations**: Multi-flight schedule queries, **Flight Management** search & **Manage Seats** cabin/fare inventory, **Booking Management** lookup, live **Escalations** table + detail drawer, and persisted **Audit Trail** logs.
 - **Admin Governance**: Real-time **Knowledge Base** PDF ingestion into MariaDB `VectorStore` (+ document deletion governance), **User Management** analytics, **System Status** probes (`API`, `MariaDB Vector Store`, `Assistant / LLM`), and configurable workspace/developer toggles.
@@ -20,6 +19,7 @@ What the demo covers end-to-end:
 ## Key Capabilities
 
 ### Multi-Agent AI Pipeline (`backend/united-air`)
+
 - **Orchestrated Reasoning (`OrchestratorAgent`)**:
   - `LlmIntentAgent` classifies user intent and confidence.
   - `RoutingAgent` selects the optimal execution path (`SINGLE`, `PARALLEL`, `TOOLS_THEN_KNOWLEDGE`, `KNOWLEDGE_THEN_TOOLS`).
@@ -33,6 +33,7 @@ What the demo covers end-to-end:
   - Admin endpoints to ingest **PDF**, **DOCX**, and **Markdown** (`.md`) policy files into chunked 1536-dimension embeddings backed by MariaDB `VectorStore`, with document inventory tracking and deletion.
 
 ### Web Workspace (`frontend`)
+
 - Built with **React 18**, **TypeScript**, **Vite**, **Tailwind CSS v4**, **TanStack Query**, **Zustand**, **Radix UI**, and **Recharts**.
 - **Role-Based Navigation**:
   - **Passenger**: `Assistant` (Standard & SSE `Stream` modes, ranked citations, copy/regenerate actions, follow-up chips), `My Bookings` (trip metrics & contextual `Ask assistant` handoff), `Settings`.
@@ -140,11 +141,11 @@ Frontend runs on `http://localhost:5173`.
 
 ## Default Accounts
 
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| Passenger | `vishesh.passenger` | `password123` |
-| Airline Staff | `airline.staff` | `password123` |
-| Admin | `admin.user` | `password123` |
+| Role          | Username            | Password      |
+| :------------ | :------------------ | :------------ |
+| Passenger     | `vishesh.passenger` | `password123` |
+| Airline Staff | `airline.staff`     | `password123` |
+| Admin         | `admin.user`        | `password123` |
 
 ---
 
