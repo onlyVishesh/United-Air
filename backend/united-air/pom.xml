@@ -21,11 +21,11 @@
 		<spring-ai.version>1.1.8</spring-ai.version>
 	</properties>
 	<dependencies>
-		<!-- openai -->
-		<!-- <dependency>
+		<!-- openai / OpenAI-compatible (e.g. Groq, GitHub Models) -->
+		<dependency>
 			<groupId>org.springframework.ai</groupId>
 			<artifactId>spring-ai-starter-model-openai</artifactId>
-		</dependency> -->
+		</dependency>
 		<!-- Gemini Chat -->
 		<dependency>
 			<groupId>org.springframework.ai</groupId>
