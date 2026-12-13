@@ -6,7 +6,11 @@
 
 ## Platform Showcase
 
-<video src="assets/unitedair-showcase.mp4" controls width="100%"></video>
+
+
+https://github.com/user-attachments/assets/0b62c57f-4ed0-4d9e-9303-b9126397d715
+
+
 
 What the demo covers end-to-end:
 
